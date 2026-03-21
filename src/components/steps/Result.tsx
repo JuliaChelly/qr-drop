@@ -250,13 +250,8 @@ export default function Result({
         >
           <div className="absolute top-0 left-0 right-0 h-1/3 pointer-events-none"
             style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%)", borderRadius: "1.5rem 1.5rem 0 0" }} />
-          <div className="relative">
-            <div className="block sm:hidden">
-              <QRRenderer ref={svgRef} size={280} {...qrProps} />
-            </div>
-            <div className="hidden sm:block">
-              <QRRenderer ref={svgRef} size={320} {...qrProps} />
-            </div>
+          <div className="relative flex justify-center">
+            <QRRenderer ref={svgRef} size={280} {...qrProps} />
           </div>
           {(design.title || design.subtitle) && (
             <div className="mt-5 text-center">
