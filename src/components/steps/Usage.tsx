@@ -1,20 +1,22 @@
 "use client";
 
+import type { UsageId } from "@/lib/types";
+
 interface UsageProps {
-  selected: string;
-  onSelect: (category: string) => void;
+  selected: UsageId | "";
+  onSelect: (id: UsageId) => void;
   onContinue: () => void;
 }
 
-const categories = [
-  { id: "medical", emoji: "\u2695\uFE0F", label: "Medical" },
-  { id: "livre", emoji: "\uD83D\uDCD6", label: "Livre" },
-  { id: "evenement", emoji: "\uD83C\uDF89", label: "Evenement" },
-  { id: "restaurant", emoji: "\uD83C\uDF7D\uFE0F", label: "Restaurant" },
-  { id: "musique", emoji: "\uD83C\uDFB5", label: "Musique" },
-  { id: "business", emoji: "\uD83D\uDCBC", label: "Business" },
-  { id: "personnel", emoji: "\uD83D\uDC64", label: "Personnel" },
-  { id: "education", emoji: "\uD83C\uDF93", label: "Education" },
+const categories: { id: UsageId; emoji: string; label: string; desc: string }[] = [
+  { id: "business", emoji: "\uD83C\uDFE2", label: "Business / Pro", desc: "Carte de visite, design sobre" },
+  { id: "music", emoji: "\uD83C\uDFB5", label: "Musique / Artiste", desc: "Musique, design colore" },
+  { id: "event", emoji: "\uD83C\uDF89", label: "Evenement / Soiree", desc: "Evenement, design festif" },
+  { id: "restaurant", emoji: "\uD83C\uDF7D\uFE0F", label: "Restaurant / Menu", desc: "Lien web, design chaleureux" },
+  { id: "ecommerce", emoji: "\uD83D\uDED2", label: "E-commerce", desc: "Lien + dynamique recommande" },
+  { id: "hotel", emoji: "\uD83D\uDCF6", label: "Hotel / Espace", desc: "WiFi, design epure" },
+  { id: "personal", emoji: "\uD83D\uDC64", label: "Perso / Createur", desc: "Mini page liens, design creatif" },
+  { id: "education", emoji: "\uD83C\uDF93", label: "Education", desc: "Lien web, design academique" },
 ];
 
 export default function Usage({ selected, onSelect, onContinue }: UsageProps) {
@@ -25,7 +27,7 @@ export default function Usage({ selected, onSelect, onContinue }: UsageProps) {
           C&apos;est pour quel usage ?
         </h2>
         <p className="text-sm text-gray-500">
-          Choisissez la categorie qui correspond le mieux
+          Cela adaptera les options suivantes
         </p>
       </div>
 
@@ -34,20 +36,19 @@ export default function Usage({ selected, onSelect, onContinue }: UsageProps) {
           <button
             key={cat.id}
             onClick={() => onSelect(cat.id)}
-            className={`flex items-center gap-3 p-4 rounded-2xl border transition-all text-left ${
+            className={`flex items-start gap-3 p-4 rounded-2xl border transition-all text-left ${
               selected === cat.id
                 ? "bg-[#7C3AED]/15 border-[#7C3AED]/50 shadow-[0_0_15px_rgba(124,58,237,0.15)]"
                 : "bg-[#141414] border-white/5 hover:border-white/10 hover:bg-[#1a1a1a]"
             }`}
           >
-            <span className="text-2xl">{cat.emoji}</span>
-            <span
-              className={`text-sm font-medium ${
-                selected === cat.id ? "text-white" : "text-gray-300"
-              }`}
-            >
-              {cat.label}
-            </span>
+            <span className="text-2xl mt-0.5">{cat.emoji}</span>
+            <div>
+              <span className={`text-sm font-medium block ${selected === cat.id ? "text-white" : "text-gray-300"}`}>
+                {cat.label}
+              </span>
+              <span className="text-[10px] text-gray-600">{cat.desc}</span>
+            </div>
           </button>
         ))}
       </div>

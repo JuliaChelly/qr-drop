@@ -1,12 +1,12 @@
 "use client";
 
 import { useRef, useCallback, useState } from "react";
-import { Download, Pencil, Plus } from "lucide-react";
+import { Download, Pencil, Plus, Copy, Share2, Printer, Zap, Code } from "lucide-react";
 import QRRenderer from "@/components/QRRenderer";
 import type { ModuleStyle, EyeStyle, GradientType } from "@/components/QRRenderer";
+import type { QRMode } from "@/lib/types";
 
-interface ResultProps {
-  link: string;
+interface DesignState {
   fgColor: string;
   fgColor2: string;
   gradientType: GradientType;
@@ -19,6 +19,13 @@ interface ResultProps {
   bgImageOpacity: number;
   title: string;
   subtitle: string;
+}
+
+interface ResultProps {
+  qrValue: string;
+  qrMode: QRMode;
+  dynamicUrl?: string;
+  design: DesignState;
   credits: number;
   animation: "none" | "shimmer" | "pulse" | "glow";
   onAnimationChange: (a: "none" | "shimmer" | "pulse" | "glow") => void;
@@ -35,19 +42,10 @@ const animations = [
 ];
 
 export default function Result({
-  link,
-  fgColor,
-  fgColor2,
-  gradientType,
-  moduleStyle,
-  eyeStyle,
-  eyeColor,
-  centerEmoji,
-  centerImage,
-  bgImage,
-  bgImageOpacity,
-  title,
-  subtitle,
+  qrValue,
+  qrMode,
+  dynamicUrl,
+  design,
   credits,
   animation,
   onAnimationChange,
@@ -57,6 +55,7 @@ export default function Result({
 }: ResultProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [downloading, setDownloading] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const handleDownloadPNG = useCallback(() => {
     if (!svgRef.current || downloading) return;
@@ -79,10 +78,27 @@ export default function Result({
       setDownloading(false);
     };
     img.onerror = () => setDownloading(false);
-    img.src =
-      "data:image/svg+xml;base64," +
-      btoa(unescape(encodeURIComponent(data)));
+    img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(data)));
   }, [onDownload, downloading]);
+
+  const handleCopy = () => {
+    const url = dynamicUrl || qrValue;
+    navigator.clipboard.writeText(url).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
+
+  const handleShare = () => {
+    const url = dynamicUrl || qrValue;
+    if (navigator.share) {
+      navigator.share({ title: design.title || "QR Drop", url });
+    }
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
 
   const animClass =
     animation === "shimmer" ? "qr-shimmer" :
@@ -93,12 +109,19 @@ export default function Result({
     <div className="max-w-lg mx-auto px-4 py-10">
       <div className="text-center mb-6">
         <h2 className="text-xl font-bold text-white mb-2">Votre QR code</h2>
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-          <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-          <span className="text-xs font-medium text-emerald-400">
-            {credits} telechargement{credits > 1 ? "s" : ""} gratuit
-            {credits > 1 ? "s" : ""}
-          </span>
+        <div className="flex items-center justify-center gap-2">
+          {qrMode === "dynamic" && (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C3AED]/10 border border-[#7C3AED]/20">
+              <Zap className="w-3 h-3 text-[#7C3AED]" />
+              <span className="text-xs font-medium text-[#A78BFA]">QR Dynamique</span>
+            </div>
+          )}
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20">
+            <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            <span className="text-xs font-medium text-emerald-400">
+              {credits} credit{credits > 1 ? "s" : ""}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -112,70 +135,46 @@ export default function Result({
             backdropFilter: "blur(20px)",
           }}
         >
-          {/* Glass reflection */}
-          <div
-            className="absolute top-0 left-0 right-0 h-1/3 pointer-events-none"
-            style={{
-              background: "linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%)",
-              borderRadius: "1.5rem 1.5rem 0 0",
-            }}
-          />
-
+          <div className="absolute top-0 left-0 right-0 h-1/3 pointer-events-none"
+            style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%)", borderRadius: "1.5rem 1.5rem 0 0" }} />
           <div className="relative">
             <QRRenderer
               ref={svgRef}
-              value={link || "https://qr-drop.com"}
+              value={qrValue || "https://dropmyqr.com"}
               size={280}
-              fgColor={fgColor}
-              fgColor2={fgColor2}
-              gradientType={gradientType}
+              fgColor={design.fgColor}
+              fgColor2={design.fgColor2}
+              gradientType={design.gradientType}
               bgColor="#141414"
-              moduleStyle={moduleStyle as ModuleStyle}
-              eyeStyle={eyeStyle}
-              eyeColor={eyeColor}
-              centerImage={centerImage}
-              centerEmoji={centerEmoji}
-              bgImage={bgImage}
-              bgImageOpacity={bgImageOpacity}
+              moduleStyle={design.moduleStyle as ModuleStyle}
+              eyeStyle={design.eyeStyle}
+              eyeColor={design.eyeColor}
+              centerImage={design.centerImage}
+              centerEmoji={design.centerEmoji}
+              bgImage={design.bgImage}
+              bgImageOpacity={design.bgImageOpacity}
               level="H"
             />
           </div>
-
-          {(title || subtitle) && (
+          {(design.title || design.subtitle) && (
             <div className="mt-5 text-center">
-              {title && (
-                <p className="text-sm font-semibold text-white">{title}</p>
-              )}
-              {subtitle && (
-                <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>
-              )}
+              {design.title && <p className="text-sm font-semibold text-white">{design.title}</p>}
+              {design.subtitle && <p className="text-xs text-gray-500 mt-0.5">{design.subtitle}</p>}
             </div>
           )}
-
-          {/* Bottom reflection line */}
-          <div
-            className="absolute bottom-0 left-[10%] right-[10%] h-px"
-            style={{
-              background: "linear-gradient(90deg, transparent, rgba(124,58,237,0.3), transparent)",
-            }}
-          />
+          <div className="absolute bottom-0 left-[10%] right-[10%] h-px"
+            style={{ background: "linear-gradient(90deg, transparent, rgba(124,58,237,0.3), transparent)" }} />
         </div>
       </div>
 
       {/* Animation selector */}
       <div className="mb-6">
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
-          Animation
-        </p>
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Animation</p>
         <div className="flex gap-2">
           {animations.map((a) => (
-            <button
-              key={a.id}
-              onClick={() => onAnimationChange(a.id)}
+            <button key={a.id} onClick={() => onAnimationChange(a.id)}
               className={`flex-1 py-2 rounded-xl text-xs font-medium border transition-all ${
-                animation === a.id
-                  ? "bg-[#7C3AED]/15 border-[#7C3AED]/50 text-white"
-                  : "bg-[#141414] border-white/5 text-gray-400 hover:border-white/10"
+                animation === a.id ? "bg-[#7C3AED]/15 border-[#7C3AED]/50 text-white" : "bg-[#141414] border-white/5 text-gray-400 hover:border-white/10"
               }`}
             >
               {a.label}
@@ -184,31 +183,53 @@ export default function Result({
         </div>
       </div>
 
-      {/* Download button */}
-      <button
-        onClick={handleDownloadPNG}
-        disabled={downloading}
-        className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-semibold transition-all shadow-[0_0_20px_rgba(124,58,237,0.4)] mb-3 disabled:opacity-50"
-      >
+      {/* Download */}
+      <button onClick={handleDownloadPNG} disabled={downloading}
+        className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-semibold transition-all shadow-[0_0_20px_rgba(124,58,237,0.4)] mb-3 disabled:opacity-50">
         <Download className="w-5 h-5" />
-        {downloading ? "Export..." : "Telecharger PNG"}
+        {downloading ? "Export..." : "Telecharger PNG HD"}
       </button>
+
+      {/* Action grid */}
+      <div className="grid grid-cols-4 gap-2 mb-3">
+        <button onClick={handleCopy}
+          className="flex flex-col items-center gap-1.5 py-3 rounded-xl bg-[#141414] border border-white/5 text-gray-400 hover:text-white hover:border-white/10 transition-all">
+          <Copy className="w-4 h-4" />
+          <span className="text-[10px]">{copied ? "Copie !" : "Copier"}</span>
+        </button>
+        <button onClick={handleShare}
+          className="flex flex-col items-center gap-1.5 py-3 rounded-xl bg-[#141414] border border-white/5 text-gray-400 hover:text-white hover:border-white/10 transition-all">
+          <Share2 className="w-4 h-4" />
+          <span className="text-[10px]">Partager</span>
+        </button>
+        <button onClick={handlePrint}
+          className="flex flex-col items-center gap-1.5 py-3 rounded-xl bg-[#141414] border border-white/5 text-gray-400 hover:text-white hover:border-white/10 transition-all">
+          <Printer className="w-4 h-4" />
+          <span className="text-[10px]">Imprimer</span>
+        </button>
+        <button onClick={() => {
+          const svg = svgRef.current;
+          if (!svg) return;
+          const data = new XMLSerializer().serializeToString(svg);
+          const b64 = btoa(unescape(encodeURIComponent(data)));
+          const embed = `<img src="data:image/svg+xml;base64,${b64}" width="200" height="200" alt="QR Code" />`;
+          navigator.clipboard.writeText(embed);
+        }}
+          className="flex flex-col items-center gap-1.5 py-3 rounded-xl bg-[#141414] border border-white/5 text-gray-400 hover:text-white hover:border-white/10 transition-all">
+          <Code className="w-4 h-4" />
+          <span className="text-[10px]">Embed</span>
+        </button>
+      </div>
 
       {/* Secondary buttons */}
       <div className="flex gap-3">
-        <button
-          onClick={onEdit}
-          className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-[#141414] border border-white/5 text-gray-400 hover:text-white hover:border-white/10 transition-all"
-        >
-          <Pencil className="w-4 h-4" />
-          Modifier
+        <button onClick={onEdit}
+          className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-[#141414] border border-white/5 text-gray-400 hover:text-white hover:border-white/10 transition-all">
+          <Pencil className="w-4 h-4" />Modifier
         </button>
-        <button
-          onClick={onNew}
-          className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-[#141414] border border-white/5 text-gray-400 hover:text-white hover:border-white/10 transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          Nouveau QR
+        <button onClick={onNew}
+          className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-[#141414] border border-white/5 text-gray-400 hover:text-white hover:border-white/10 transition-all">
+          <Plus className="w-4 h-4" />Nouveau QR
         </button>
       </div>
     </div>
