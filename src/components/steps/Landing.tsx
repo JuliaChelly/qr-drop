@@ -12,7 +12,7 @@ interface LandingProps {
 const badges = ["Scannable", "Personnalisable", "Upload photo", "PNG HD"];
 
 export default function Landing({ onStart, onDashboard }: LandingProps) {
-  const { user, signInWithGoogle, logout } = useAuth();
+  const { user, signInWithGoogle, logout, authError, clearError } = useAuth();
   const [signingIn, setSigningIn] = useState(false);
 
   const handleGoogleSignIn = async () => {
@@ -20,7 +20,7 @@ export default function Landing({ onStart, onDashboard }: LandingProps) {
     try {
       await signInWithGoogle();
     } catch {
-      // User cancelled or error
+      // Error is captured in AuthContext
     } finally {
       setSigningIn(false);
     }
@@ -28,6 +28,18 @@ export default function Landing({ onStart, onDashboard }: LandingProps) {
 
   return (
     <div className="flex flex-col items-center justify-center min-h-[calc(100vh-56px)] px-4 py-12">
+      {/* Auth error banner — visible on screen for debugging */}
+      {authError && (
+        <div className="w-full max-w-md mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-left">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-red-400 mb-1">Erreur de connexion</p>
+              <p className="text-[11px] text-red-300/80 font-mono break-all leading-relaxed">{authError}</p>
+            </div>
+            <button onClick={clearError} className="text-red-400 text-xs shrink-0 hover:text-red-300">x</button>
+          </div>
+        </div>
+      )}
       {/* Glowing logo */}
       <div className="relative mb-8">
         <div className="absolute inset-0 w-24 h-24 rounded-2xl bg-[#7C3AED] blur-2xl opacity-50" />
