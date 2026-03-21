@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { Upload, ArrowLeft } from "lucide-react";
+import { Upload, ArrowLeft, Loader2 } from "lucide-react";
+import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { storage } from "@/lib/firebase";
+import { useAuth } from "@/lib/AuthContext";
 
 interface ContentProps {
   contentType: string;
@@ -11,7 +14,7 @@ interface ContentProps {
   file: File | null;
   onFileChange: (file: File | null) => void;
   onBack: () => void;
-  onGenerate: () => void;
+  onGenerate: (fileUrl?: string) => void;
 }
 
 const contentTypes = [
@@ -33,9 +36,12 @@ export default function Content({
   onBack,
   onGenerate,
 }: ContentProps) {
+  const { user } = useAuth();
   const [tab, setTab] = useState<"link" | "upload">("link");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -45,6 +51,28 @@ export default function Content({
   };
 
   const canGenerate = tab === "link" ? link.trim().length > 0 : file !== null;
+
+  const handleGenerate = async () => {
+    if (tab === "link") {
+      onGenerate();
+      return;
+    }
+    if (!file) return;
+    setUploading(true);
+    setUploadError("");
+    try {
+      const userId = user?.uid || "anonymous";
+      const filePath = `uploads/${userId}/${Date.now()}_${file.name}`;
+      const storageRef = ref(storage, filePath);
+      await uploadBytes(storageRef, file);
+      const downloadURL = await getDownloadURL(storageRef);
+      onGenerate(downloadURL);
+    } catch {
+      setUploadError("Erreur lors de l'upload. Reessayez.");
+    } finally {
+      setUploading(false);
+    }
+  };
 
   return (
     <div className="max-w-lg mx-auto px-4 py-10">
@@ -143,6 +171,13 @@ export default function Content({
         </div>
       )}
 
+      {/* Upload error */}
+      {uploadError && (
+        <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 mb-5">
+          <p className="text-xs text-red-400">{uploadError}</p>
+        </div>
+      )}
+
       {/* Tip */}
       <div className="p-3 rounded-xl bg-[#7C3AED]/5 border border-[#7C3AED]/10 mb-8">
         <p className="text-xs text-gray-400">
@@ -162,11 +197,12 @@ export default function Content({
           Retour
         </button>
         <button
-          onClick={onGenerate}
-          disabled={!canGenerate}
-          className="flex-1 py-3.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-semibold transition-all disabled:opacity-30 disabled:cursor-not-allowed shadow-[0_0_20px_rgba(124,58,237,0.3)]"
+          onClick={handleGenerate}
+          disabled={!canGenerate || uploading}
+          className="flex-1 flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-semibold transition-all disabled:opacity-30 disabled:cursor-not-allowed shadow-[0_0_20px_rgba(124,58,237,0.3)]"
         >
-          Generer le QR code
+          {uploading && <Loader2 className="w-4 h-4 animate-spin" />}
+          {uploading ? "Upload en cours..." : "Generer le QR code"}
         </button>
       </div>
     </div>

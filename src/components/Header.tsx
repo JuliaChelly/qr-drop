@@ -1,6 +1,7 @@
 "use client";
 
 import { QrCode } from "lucide-react";
+import { useAuth } from "@/lib/AuthContext";
 
 interface HeaderProps {
   step: number;
@@ -9,6 +10,7 @@ interface HeaderProps {
 }
 
 export default function Header({ step, totalSteps, credits }: HeaderProps) {
+  const { user } = useAuth();
   const progress = step === 0 ? 0 : (step / totalSteps) * 100;
 
   return (
@@ -34,6 +36,14 @@ export default function Header({ step, totalSteps, credits }: HeaderProps) {
             <span className="text-xs text-gray-500">
               {step}/{totalSteps}
             </span>
+          )}
+          {user?.photoURL && (
+            <img
+              src={user.photoURL}
+              alt=""
+              className="w-7 h-7 rounded-full border border-white/10"
+              referrerPolicy="no-referrer"
+            />
           )}
         </div>
       </div>

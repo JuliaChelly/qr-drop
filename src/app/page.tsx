@@ -1,14 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import { collection, addDoc } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { useAuth } from "@/lib/AuthContext";
 import Header from "@/components/Header";
 import Landing from "@/components/steps/Landing";
 import Usage from "@/components/steps/Usage";
 import Content from "@/components/steps/Content";
 import Design from "@/components/steps/Design";
 import Result from "@/components/steps/Result";
+import Dashboard from "@/components/steps/Dashboard";
 
 export default function Home() {
+  const { user } = useAuth();
   const [step, setStep] = useState(0);
   const [credits, setCredits] = useState(3);
 
@@ -28,6 +33,9 @@ export default function Home() {
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
 
+  // Firestore save status
+  const [saved, setSaved] = useState(false);
+
   const handleNew = () => {
     setStep(0);
     setUsage("");
@@ -40,6 +48,7 @@ export default function Home() {
     setCenterImage(null);
     setTitle("");
     setSubtitle("");
+    setSaved(false);
   };
 
   const handleDownload = () => {
@@ -48,13 +57,47 @@ export default function Home() {
     }
   };
 
+  const handleGenerate = (fileUrl?: string) => {
+    if (fileUrl) {
+      setLink(fileUrl);
+    }
+    setStep(3);
+  };
+
   const qrValue = link || (file ? file.name : "https://qr-drop.com");
+
+  // Save QR code to Firestore
+  const handlePreview = async () => {
+    setStep(4);
+    if (user && !saved) {
+      try {
+        await addDoc(collection(db, "qrcodes"), {
+          userId: user.uid,
+          url: qrValue,
+          design: {
+            fgColor,
+            moduleStyle,
+            centerEmoji,
+            title,
+            subtitle,
+          },
+          scans: 0,
+          createdAt: Date.now(),
+        });
+        setSaved(true);
+      } catch {
+        // Silent fail — QR is still shown
+      }
+    }
+  };
 
   return (
     <main className="min-h-screen" style={{ background: "#0A0A0A" }}>
       <Header step={step} totalSteps={4} credits={credits} />
 
-      {step === 0 && <Landing onStart={() => setStep(1)} />}
+      {step === 0 && (
+        <Landing onStart={() => setStep(1)} onDashboard={() => setStep(5)} />
+      )}
 
       {step === 1 && (
         <Usage
@@ -73,7 +116,7 @@ export default function Home() {
           file={file}
           onFileChange={setFile}
           onBack={() => setStep(1)}
-          onGenerate={() => setStep(3)}
+          onGenerate={handleGenerate}
         />
       )}
 
@@ -93,7 +136,7 @@ export default function Home() {
           subtitle={subtitle}
           onSubtitleChange={setSubtitle}
           onBack={() => setStep(2)}
-          onPreview={() => setStep(4)}
+          onPreview={handlePreview}
         />
       )}
 
@@ -112,6 +155,8 @@ export default function Home() {
           onNew={handleNew}
         />
       )}
+
+      {step === 5 && <Dashboard onNew={handleNew} />}
     </main>
   );
 }
