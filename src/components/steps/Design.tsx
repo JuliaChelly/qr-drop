@@ -28,6 +28,7 @@ interface DesignProps {
   onChange: (d: Partial<DesignState>) => void;
   onBack: () => void;
   onPreview: () => void;
+  ecl?: "L" | "M" | "Q" | "H";
 }
 
 // Usage-based design presets
@@ -94,7 +95,7 @@ const centerEmojis = [
   "\u2695\uFE0F", "\uD83D\uDCD6",
 ];
 
-export default function Design({ qrValue, usage, design, onChange, onBack, onPreview }: DesignProps) {
+export default function Design({ qrValue, usage, design, onChange, onBack, onPreview, ecl = "L" }: DesignProps) {
   const centerFileRef = useRef<HTMLInputElement>(null);
   const bgFileRef = useRef<HTMLInputElement>(null);
   const appliedPreset = useRef(false);
@@ -159,7 +160,7 @@ export default function Design({ qrValue, usage, design, onChange, onBack, onPre
             centerEmoji={design.centerEmoji}
             bgImage={design.bgImage}
             bgImageOpacity={design.bgImageOpacity}
-            level="H"
+            level={ecl}
           />
           {design.title && <p className="text-center text-sm font-semibold text-white mt-3">{design.title}</p>}
           {design.subtitle && <p className="text-center text-xs text-gray-500 mt-0.5">{design.subtitle}</p>}

@@ -1,6 +1,21 @@
 import type { QRTypeId, ContentData } from "./types";
 
-export function generateQRValue(type: QRTypeId, data: ContentData, dynamicUrl?: string): string {
+// Smart error correction level based on content length and center content
+export function getSmartECL(value: string, hasCenterContent: boolean): "L" | "M" | "Q" | "H" {
+  if (hasCenterContent) return "H"; // Need high ECL for logo/emoji
+  const len = value.length;
+  if (len < 100) return "L";  // Short URLs → minimal density
+  if (len < 200) return "M";  // Medium content
+  return "Q";                  // Longer content
+}
+
+export function generateQRValue(
+  type: QRTypeId,
+  data: ContentData,
+  dynamicUrl?: string,
+  vcardShortId?: string,
+  appShortId?: string,
+): string {
   if (dynamicUrl) return dynamicUrl;
 
   switch (type) {
@@ -8,9 +23,12 @@ export function generateQRValue(type: QRTypeId, data: ContentData, dynamicUrl?: 
       return data.url || "https://dropmyqr.com";
 
     case "vcard":
-      return generateVCard(data);
+      // NEVER encode raw vCard — always use short experience URL
+      if (vcardShortId) return `https://dropmyqr.com/v/${vcardShortId}`;
+      return "https://dropmyqr.com";
 
     case "music":
+      // Spotify/platform links are short → encode directly
       return data.musicFileUrl || data.musicUrl || "https://dropmyqr.com";
 
     case "video":
@@ -21,6 +39,7 @@ export function generateQRValue(type: QRTypeId, data: ContentData, dynamicUrl?: 
       return data.links?.[0]?.url || "https://dropmyqr.com";
 
     case "wifi":
+      // Standard WiFi QR format — scannable by all phones
       return generateWiFi(data);
 
     case "payment":
@@ -28,7 +47,8 @@ export function generateQRValue(type: QRTypeId, data: ContentData, dynamicUrl?: 
 
     case "sms-email":
       if (data.smsNumber) {
-        return `smsto:${data.smsNumber}:${data.smsMessage || ""}`;
+        const msg = data.smsMessage || "";
+        return `SMSTO:${data.smsNumber}:${msg}`;
       }
       if (data.emailTo) {
         const params = new URLSearchParams();
@@ -39,13 +59,10 @@ export function generateQRValue(type: QRTypeId, data: ContentData, dynamicUrl?: 
       }
       return "https://dropmyqr.com";
 
-    case "app": {
-      // Simple URL; server-side redirect handles device detection
-      if (data.appStoreUrl && data.playStoreUrl) {
-        return data.appStoreUrl; // fallback; dynamic mode handles smart redirect
-      }
+    case "app":
+      // Smart redirect page that detects iOS/Android
+      if (appShortId) return `https://dropmyqr.com/a/${appShortId}`;
       return data.appStoreUrl || data.playStoreUrl || "https://dropmyqr.com";
-    }
 
     case "event":
       return generateICalendar(data);
@@ -55,7 +72,8 @@ export function generateQRValue(type: QRTypeId, data: ContentData, dynamicUrl?: 
   }
 }
 
-function generateVCard(d: ContentData): string {
+// Generate vCard string for .vcf download (NOT for QR encoding)
+export function generateVCard(d: ContentData): string {
   const lines = [
     "BEGIN:VCARD",
     "VERSION:3.0",
@@ -72,15 +90,13 @@ function generateVCard(d: ContentData): string {
   if (d.location) lines.push(`ADR;TYPE=WORK:;;${d.location};;;;`);
   if (d.bio) lines.push(`NOTE:${d.bio}`);
   if (d.calendly) lines.push(`URL;TYPE=BOOKING:${d.calendly}`);
-  if (d.iban) lines.push(`X-IBAN:${d.iban}`);
-  if (d.tagline) lines.push(`X-TAGLINE:${d.tagline}`);
   if (d.socials) {
     for (const [network, handle] of Object.entries(d.socials)) {
       if (handle) lines.push(`X-SOCIALPROFILE;TYPE=${network}:${handle}`);
     }
   }
   lines.push("END:VCARD");
-  return lines.join("\n");
+  return lines.join("\r\n");
 }
 
 function generateWiFi(d: ContentData): string {
@@ -94,18 +110,15 @@ function generateWiFi(d: ContentData): string {
 function generateICalendar(d: ContentData): string {
   const fmt = (dateStr: string) => {
     if (!dateStr) return "";
-    return dateStr.replace(/[-:]/g, "").replace("T", "T").split(".")[0] + "00";
+    return dateStr.replace(/[-:]/g, "").split(".")[0] + "00";
   };
-  const lines = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "BEGIN:VEVENT",
-    `SUMMARY:${d.eventName || ""}`,
-  ];
+  // Keep iCal compact for scannability
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT"];
+  if (d.eventName) lines.push(`SUMMARY:${d.eventName}`);
   if (d.eventLocation) lines.push(`LOCATION:${d.eventLocation}`);
   if (d.eventStart) lines.push(`DTSTART:${fmt(d.eventStart)}`);
   if (d.eventEnd) lines.push(`DTEND:${fmt(d.eventEnd)}`);
-  if (d.eventDescription) lines.push(`DESCRIPTION:${d.eventDescription}`);
+  if (d.eventDescription) lines.push(`DESCRIPTION:${d.eventDescription.substring(0, 100)}`);
   if (d.eventLink) lines.push(`URL:${d.eventLink}`);
   lines.push("END:VEVENT", "END:VCALENDAR");
   return lines.join("\n");

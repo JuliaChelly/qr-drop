@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useCallback, useState } from "react";
-import { Download, Pencil, Plus, Copy, Share2, Printer, Zap, Code } from "lucide-react";
+import { Download, Pencil, Plus, Copy, Share2, Printer, Zap, Code, Check } from "lucide-react";
 import QRRenderer from "@/components/QRRenderer";
 import type { ModuleStyle, EyeStyle, GradientType } from "@/components/QRRenderer";
 import type { QRMode } from "@/lib/types";
@@ -32,6 +32,7 @@ interface ResultProps {
   onDownload: () => void;
   onEdit: () => void;
   onNew: () => void;
+  ecl?: "L" | "M" | "Q" | "H";
 }
 
 const animations = [
@@ -52,10 +53,16 @@ export default function Result({
   onDownload,
   onEdit,
   onNew,
+  ecl = "L",
 }: ResultProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [downloading, setDownloading] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [toast, setToast] = useState("");
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 2000);
+  };
 
   const handleDownloadPNG = useCallback(() => {
     if (!svgRef.current || downloading) return;
@@ -81,23 +88,44 @@ export default function Result({
     img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(data)));
   }, [onDownload, downloading]);
 
-  const handleCopy = () => {
-    const url = dynamicUrl || qrValue;
-    navigator.clipboard.writeText(url).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
-  };
+  const shareUrl = dynamicUrl || qrValue;
 
-  const handleShare = () => {
-    const url = dynamicUrl || qrValue;
-    if (navigator.share) {
-      navigator.share({ title: design.title || "QR Drop", url });
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showToast("Lien copie !");
+    } catch {
+      showToast("Erreur de copie");
     }
   };
 
-  const handlePrint = () => {
-    window.print();
+  const handleShare = async () => {
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({ title: design.title || "QR Drop", url: shareUrl });
+      } catch {
+        // User cancelled
+      }
+    } else {
+      // Desktop fallback: copy to clipboard
+      await handleCopy();
+    }
+  };
+
+  const handlePrint = () => window.print();
+
+  const handleEmbed = async () => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const data = new XMLSerializer().serializeToString(svg);
+    const b64 = btoa(unescape(encodeURIComponent(data)));
+    const embed = `<img src="data:image/svg+xml;base64,${b64}" width="200" height="200" alt="QR Code" />`;
+    try {
+      await navigator.clipboard.writeText(embed);
+      showToast("Code embed copie !");
+    } catch {
+      showToast("Erreur de copie");
+    }
   };
 
   const animClass =
@@ -106,7 +134,15 @@ export default function Result({
     animation === "glow" ? "qr-glow" : "";
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-10">
+    <div className="max-w-lg mx-auto px-4 py-10 relative">
+      {/* Toast notification */}
+      {toast && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 backdrop-blur-md animate-fade-in">
+          <Check className="w-4 h-4 text-emerald-400" />
+          <span className="text-sm text-emerald-400 font-medium">{toast}</span>
+        </div>
+      )}
+
       <div className="text-center mb-6">
         <h2 className="text-xl font-bold text-white mb-2">Votre QR code</h2>
         <div className="flex items-center justify-center gap-2">
@@ -138,23 +174,45 @@ export default function Result({
           <div className="absolute top-0 left-0 right-0 h-1/3 pointer-events-none"
             style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%)", borderRadius: "1.5rem 1.5rem 0 0" }} />
           <div className="relative">
-            <QRRenderer
-              ref={svgRef}
-              value={qrValue || "https://dropmyqr.com"}
-              size={280}
-              fgColor={design.fgColor}
-              fgColor2={design.fgColor2}
-              gradientType={design.gradientType}
-              bgColor="#141414"
-              moduleStyle={design.moduleStyle as ModuleStyle}
-              eyeStyle={design.eyeStyle}
-              eyeColor={design.eyeColor}
-              centerImage={design.centerImage}
-              centerEmoji={design.centerEmoji}
-              bgImage={design.bgImage}
-              bgImageOpacity={design.bgImageOpacity}
-              level="H"
-            />
+            {/* Responsive: 280 on mobile, 320 on sm+ */}
+            <div className="block sm:hidden">
+              <QRRenderer
+                ref={svgRef}
+                value={qrValue || "https://dropmyqr.com"}
+                size={280}
+                fgColor={design.fgColor}
+                fgColor2={design.fgColor2}
+                gradientType={design.gradientType}
+                bgColor="#141414"
+                moduleStyle={design.moduleStyle as ModuleStyle}
+                eyeStyle={design.eyeStyle}
+                eyeColor={design.eyeColor}
+                centerImage={design.centerImage}
+                centerEmoji={design.centerEmoji}
+                bgImage={design.bgImage}
+                bgImageOpacity={design.bgImageOpacity}
+                level={ecl}
+              />
+            </div>
+            <div className="hidden sm:block">
+              <QRRenderer
+                ref={svgRef}
+                value={qrValue || "https://dropmyqr.com"}
+                size={320}
+                fgColor={design.fgColor}
+                fgColor2={design.fgColor2}
+                gradientType={design.gradientType}
+                bgColor="#141414"
+                moduleStyle={design.moduleStyle as ModuleStyle}
+                eyeStyle={design.eyeStyle}
+                eyeColor={design.eyeColor}
+                centerImage={design.centerImage}
+                centerEmoji={design.centerEmoji}
+                bgImage={design.bgImage}
+                bgImageOpacity={design.bgImageOpacity}
+                level={ecl}
+              />
+            </div>
           </div>
           {(design.title || design.subtitle) && (
             <div className="mt-5 text-center">
@@ -187,7 +245,7 @@ export default function Result({
       <button onClick={handleDownloadPNG} disabled={downloading}
         className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-semibold transition-all shadow-[0_0_20px_rgba(124,58,237,0.4)] mb-3 disabled:opacity-50">
         <Download className="w-5 h-5" />
-        {downloading ? "Export..." : "Telecharger PNG HD"}
+        {downloading ? "Export..." : "Telecharger PNG HD (1024px)"}
       </button>
 
       {/* Action grid */}
@@ -195,7 +253,7 @@ export default function Result({
         <button onClick={handleCopy}
           className="flex flex-col items-center gap-1.5 py-3 rounded-xl bg-[#141414] border border-white/5 text-gray-400 hover:text-white hover:border-white/10 transition-all">
           <Copy className="w-4 h-4" />
-          <span className="text-[10px]">{copied ? "Copie !" : "Copier"}</span>
+          <span className="text-[10px]">Copier</span>
         </button>
         <button onClick={handleShare}
           className="flex flex-col items-center gap-1.5 py-3 rounded-xl bg-[#141414] border border-white/5 text-gray-400 hover:text-white hover:border-white/10 transition-all">
@@ -207,14 +265,7 @@ export default function Result({
           <Printer className="w-4 h-4" />
           <span className="text-[10px]">Imprimer</span>
         </button>
-        <button onClick={() => {
-          const svg = svgRef.current;
-          if (!svg) return;
-          const data = new XMLSerializer().serializeToString(svg);
-          const b64 = btoa(unescape(encodeURIComponent(data)));
-          const embed = `<img src="data:image/svg+xml;base64,${b64}" width="200" height="200" alt="QR Code" />`;
-          navigator.clipboard.writeText(embed);
-        }}
+        <button onClick={handleEmbed}
           className="flex flex-col items-center gap-1.5 py-3 rounded-xl bg-[#141414] border border-white/5 text-gray-400 hover:text-white hover:border-white/10 transition-all">
           <Code className="w-4 h-4" />
           <span className="text-[10px]">Embed</span>

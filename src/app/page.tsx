@@ -4,7 +4,7 @@ import { useState, useCallback } from "react";
 import { collection, addDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/lib/AuthContext";
-import { generateQRValue } from "@/lib/qr-content";
+import { generateQRValue, getSmartECL } from "@/lib/qr-content";
 import type { QRMode, UsageId, QRTypeId, ContentData } from "@/lib/types";
 import type { EyeStyle, GradientType } from "@/components/QRRenderer";
 import Header from "@/components/Header";
@@ -16,12 +16,10 @@ import Content from "@/components/steps/Content";
 import Design from "@/components/steps/Design";
 import Result from "@/components/steps/Result";
 import Dashboard from "@/components/steps/Dashboard";
-
-// Import the map value
 import { USAGE_TYPE_MAP as usageTypeMap } from "@/lib/types";
 
-function randomCode() {
-  return Math.random().toString(36).substring(2, 8);
+function randomCode(len = 6) {
+  return Math.random().toString(36).substring(2, 2 + len);
 }
 
 interface DesignState {
@@ -43,8 +41,8 @@ const INITIAL_DESIGN: DesignState = {
   fgColor: "#7C3AED",
   fgColor2: "#EC4899",
   gradientType: "none",
-  moduleStyle: "square",
-  eyeStyle: "square",
+  moduleStyle: "rounded",
+  eyeStyle: "round",
   eyeColor: "",
   centerEmoji: "",
   centerImage: null,
@@ -56,12 +54,16 @@ const INITIAL_DESIGN: DesignState = {
 
 export default function Home() {
   const { user } = useAuth();
-  const [step, setStep] = useState(-1); // -1=landing, 0=mode, 1=usage, 2=type, 3=content, 4=design, 5=result, 6=dashboard
+  const [step, setStep] = useState(-1);
   const [credits, setCredits] = useState(3);
 
   // Step 0
   const [qrMode, setQrMode] = useState<QRMode | "">("");
   const [shortCode] = useState(() => randomCode());
+
+  // Short IDs for experience pages
+  const [vcardShortId] = useState(() => randomCode(8));
+  const [appShortId] = useState(() => randomCode(8));
 
   // Step 1
   const [usage, setUsage] = useState<UsageId | "">("");
@@ -98,16 +100,22 @@ export default function Home() {
     setSaved(false);
   };
 
-  // When usage is selected, pre-select QR type
   const handleUsageSelect = (u: UsageId) => {
     setUsage(u);
     setQrType(usageTypeMap[u]);
   };
 
   const dynamicUrl = qrMode === "dynamic" ? `https://dropmyqr.com/r/${shortCode}` : undefined;
-  const qrValue = generateQRValue(qrType, contentData, dynamicUrl);
+  const qrValue = generateQRValue(
+    qrType, contentData, dynamicUrl,
+    qrType === "vcard" ? vcardShortId : undefined,
+    qrType === "app" ? appShortId : undefined,
+  );
 
-  // Save to Firestore on preview
+  // Smart error correction level
+  const hasCenterContent = !!(design.centerImage || design.centerEmoji);
+  const ecl = getSmartECL(qrValue, hasCenterContent);
+
   const handlePreview = async () => {
     setStep(5);
     if (user && !saved) {
@@ -123,14 +131,14 @@ export default function Home() {
           scans: 0,
           createdAt: Date.now(),
         };
-        if (qrMode === "dynamic") {
-          docData.shortCode = shortCode;
-        }
+        if (qrMode === "dynamic") docData.shortCode = shortCode;
+        if (qrType === "vcard") docData.vcardShortId = vcardShortId;
+        if (qrType === "app") docData.appShortId = appShortId;
+
         await addDoc(collection(db, "qrcodes"), docData);
 
-        // If dynamic, also create redirect doc
         if (qrMode === "dynamic") {
-          const targetUrl = generateQRValue(qrType, contentData);
+          const targetUrl = generateQRValue(qrType, contentData, undefined, vcardShortId, appShortId);
           await addDoc(collection(db, "redirects"), {
             shortCode,
             targetUrl,
@@ -204,6 +212,7 @@ export default function Home() {
           onChange={updateDesign}
           onBack={() => setStep(3)}
           onPreview={handlePreview}
+          ecl={ecl}
         />
       )}
 
@@ -219,6 +228,7 @@ export default function Home() {
           onDownload={handleDownload}
           onEdit={() => setStep(4)}
           onNew={handleNew}
+          ecl={ecl}
         />
       )}
 

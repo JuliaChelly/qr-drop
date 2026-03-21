@@ -32,6 +32,7 @@ export interface QRRendererProps {
   bgImage?: string | null;
   bgImageOpacity?: number;
   level?: "L" | "M" | "Q" | "H";
+  quietZone?: number; // modules of quiet zone (default 4)
 }
 
 function getMatrix(value: string, level: string): boolean[][] {
@@ -55,19 +56,13 @@ function getMatrix(value: string, level: string): boolean[][] {
   }
 }
 
-// Finder pattern (eye) positions: top-left, top-right, bottom-left
-// Each eye is 7x7 modules
 function isFinderModule(row: number, col: number, count: number): boolean {
-  // top-left
   if (row < 7 && col < 7) return true;
-  // top-right
   if (row < 7 && col >= count - 7) return true;
-  // bottom-left
   if (row >= count - 7 && col < 7) return true;
   return false;
 }
 
-// Seeded pseudo-random for deterministic "random" style
 function seededRandom(seed: number): number {
   const x = Math.sin(seed * 9301 + 49297) * 49297;
   return x - Math.floor(x);
@@ -84,14 +79,15 @@ const QRRenderer = forwardRef<SVGSVGElement, QRRendererProps>(
       fgColor2 = "#EC4899",
       gradientType = "none",
       bgColor = "#141414",
-      moduleStyle = "square",
-      eyeStyle = "square",
+      moduleStyle = "rounded",
+      eyeStyle = "round",
       eyeColor = "",
       centerImage = null,
       centerEmoji = "",
       bgImage = null,
       bgImageOpacity = 0.2,
-      level = "H",
+      level = "L",
+      quietZone = 4,
     },
     ref
   ) => {
@@ -103,7 +99,10 @@ const QRRenderer = forwardRef<SVGSVGElement, QRRendererProps>(
       [value, level]
     );
     const moduleCount = matrix.length;
-    const cellSize = moduleCount > 0 ? size / moduleCount : 1;
+    // Total size includes quiet zone on all sides
+    const totalModules = moduleCount + quietZone * 2;
+    const cellSize = totalModules > 0 ? size / totalModules : 1;
+    const qzOffset = quietZone * cellSize; // offset for quiet zone
 
     const hasCenterContent = !!centerImage || !!centerEmoji;
 
@@ -115,8 +114,8 @@ const QRRenderer = forwardRef<SVGSVGElement, QRRendererProps>(
     const imgDiameter = zonePx * 0.72;
     const borderWidth = zonePx * 0.06;
     const outerRadius = imgDiameter / 2 + borderWidth;
-    const cx = size / 2;
-    const cy = size / 2;
+    const cx = qzOffset + (moduleCount * cellSize) / 2;
+    const cy = qzOffset + (moduleCount * cellSize) / 2;
 
     useEffect(() => {
       if (!centerEmoji) { setEmojiDataUrl(null); return; }
@@ -138,17 +137,16 @@ const QRRenderer = forwardRef<SVGSVGElement, QRRendererProps>(
     const fillRef = gradientType !== "none" ? `url(#grad-${uid})` : fgColor;
     const resolvedEyeColor = eyeColor || fgColor;
 
-    // ── Module shape renderers ──
     const renderModuleShape = (
       row: number, col: number, style: ModuleStyle, fill: string
     ) => {
-      const x = col * cellSize;
-      const y = row * cellSize;
+      const x = qzOffset + col * cellSize;
+      const y = qzOffset + row * cellSize;
       const gap = cellSize * 0.05;
       const m = cellSize - gap * 2;
       const mcx = x + cellSize / 2;
       const mcy = y + cellSize / 2;
-      const hr = m / 2; // half-size
+      const hr = m / 2;
 
       switch (style) {
         case "circle":
@@ -192,7 +190,7 @@ const QRRenderer = forwardRef<SVGSVGElement, QRRendererProps>(
           const d = `M${mcx - arm},${mcy - hr} L${mcx + arm},${mcy - hr} L${mcx + arm},${mcy - arm} L${mcx + hr},${mcy - arm} L${mcx + hr},${mcy + arm} L${mcx + arm},${mcy + arm} L${mcx + arm},${mcy + hr} L${mcx - arm},${mcy + hr} L${mcx - arm},${mcy + arm} L${mcx - hr},${mcy + arm} L${mcx - hr},${mcy - arm} L${mcx - arm},${mcy - arm} Z`;
           return <path key={`${row}-${col}`} d={d} fill={fill} />;
         }
-        default: // square
+        default:
           return (
             <rect key={`${row}-${col}`} x={x + gap} y={y + gap}
               width={m} height={m} fill={fill} />
@@ -207,10 +205,9 @@ const QRRenderer = forwardRef<SVGSVGElement, QRRendererProps>(
       return renderModuleShape(row, col, style, fillRef);
     };
 
-    // ── Eye (finder) renderers ──
     const renderEye = (startRow: number, startCol: number) => {
-      const x = startCol * cellSize;
-      const y = startRow * cellSize;
+      const x = qzOffset + startCol * cellSize;
+      const y = qzOffset + startRow * cellSize;
       const outerSize = 7 * cellSize;
       const innerSize = 3 * cellSize;
       const innerOffset = 2 * cellSize;
@@ -273,7 +270,7 @@ const QRRenderer = forwardRef<SVGSVGElement, QRRendererProps>(
             </g>
           );
         }
-        default: // square
+        default:
           return (
             <g key={`eye-${startRow}-${startCol}`}>
               <rect x={x + gap / 2} y={y + gap / 2}
@@ -290,8 +287,8 @@ const QRRenderer = forwardRef<SVGSVGElement, QRRendererProps>(
 
     const isInCenterCircle = (row: number, col: number): boolean => {
       if (!hasCenterContent) return false;
-      const moduleCenterX = (col + 0.5) * cellSize;
-      const moduleCenterY = (row + 0.5) * cellSize;
+      const moduleCenterX = qzOffset + (col + 0.5) * cellSize;
+      const moduleCenterY = qzOffset + (row + 0.5) * cellSize;
       const dx = moduleCenterX - cx;
       const dy = moduleCenterY - cy;
       return Math.sqrt(dx * dx + dy * dy) <= outerRadius + cellSize * 0.3;
@@ -302,7 +299,6 @@ const QRRenderer = forwardRef<SVGSVGElement, QRRendererProps>(
     const clipId = `clip-${uid}`;
     const gradId = `grad-${uid}`;
 
-    // Gradient definition
     const renderGradient = () => {
       if (gradientType === "none") return null;
       if (gradientType === "radial") {
@@ -341,14 +337,15 @@ const QRRenderer = forwardRef<SVGSVGElement, QRRendererProps>(
           {renderGradient()}
         </defs>
 
-        {/* Background */}
+        {/* Background with quiet zone */}
         <rect x="0" y="0" width={size} height={size} fill={bgColor} />
 
         {/* Background image */}
         {bgImage && (
           <image
             href={bgImage}
-            x="0" y="0" width={size} height={size}
+            x={qzOffset} y={qzOffset}
+            width={moduleCount * cellSize} height={moduleCount * cellSize}
             preserveAspectRatio="xMidYMid slice"
             opacity={bgImageOpacity}
           />
@@ -369,7 +366,7 @@ const QRRenderer = forwardRef<SVGSVGElement, QRRendererProps>(
         {renderEye(0, moduleCount - 7)}
         {renderEye(moduleCount - 7, 0)}
 
-        {/* Center: white border ring + clipped image */}
+        {/* Center content */}
         {hasCenterContent && centerContentSrc && (
           <>
             <circle cx={cx} cy={cy} r={outerRadius} fill="#FFFFFF" />
