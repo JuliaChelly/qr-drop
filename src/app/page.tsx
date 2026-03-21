@@ -11,6 +11,7 @@ import Content from "@/components/steps/Content";
 import Design from "@/components/steps/Design";
 import Result from "@/components/steps/Result";
 import Dashboard from "@/components/steps/Dashboard";
+import type { EyeStyle, GradientType } from "@/components/QRRenderer";
 
 export default function Home() {
   const { user } = useAuth();
@@ -27,13 +28,20 @@ export default function Home() {
 
   // Step 3 - Design
   const [fgColor, setFgColor] = useState("#7C3AED");
+  const [fgColor2, setFgColor2] = useState("#EC4899");
+  const [gradientType, setGradientType] = useState<GradientType>("none");
   const [moduleStyle, setModuleStyle] = useState("square");
+  const [eyeStyle, setEyeStyle] = useState<EyeStyle>("square");
+  const [eyeColor, setEyeColor] = useState("");
   const [centerEmoji, setCenterEmoji] = useState("");
   const [centerImage, setCenterImage] = useState<string | null>(null);
+  const [bgImage, setBgImage] = useState<string | null>(null);
+  const [bgImageOpacity, setBgImageOpacity] = useState(0.2);
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
 
-  // Firestore save status
+  // Result
+  const [animation, setAnimation] = useState<"none" | "shimmer" | "pulse" | "glow">("none");
   const [saved, setSaved] = useState(false);
 
   const handleNew = () => {
@@ -43,11 +51,18 @@ export default function Home() {
     setLink("");
     setFile(null);
     setFgColor("#7C3AED");
+    setFgColor2("#EC4899");
+    setGradientType("none");
     setModuleStyle("square");
+    setEyeStyle("square");
+    setEyeColor("");
     setCenterEmoji("");
     setCenterImage(null);
+    setBgImage(null);
+    setBgImageOpacity(0.2);
     setTitle("");
     setSubtitle("");
+    setAnimation("none");
     setSaved(false);
   };
 
@@ -66,7 +81,6 @@ export default function Home() {
 
   const qrValue = link || (file ? file.name : "https://qr-drop.com");
 
-  // Save QR code to Firestore
   const handlePreview = async () => {
     setStep(4);
     if (user && !saved) {
@@ -76,7 +90,11 @@ export default function Home() {
           url: qrValue,
           design: {
             fgColor,
+            fgColor2,
+            gradientType,
             moduleStyle,
+            eyeStyle,
+            eyeColor,
             centerEmoji,
             title,
             subtitle,
@@ -86,7 +104,7 @@ export default function Home() {
         });
         setSaved(true);
       } catch {
-        // Silent fail — QR is still shown
+        // Silent fail
       }
     }
   };
@@ -125,12 +143,24 @@ export default function Home() {
           link={qrValue}
           fgColor={fgColor}
           onFgColorChange={setFgColor}
+          fgColor2={fgColor2}
+          onFgColor2Change={setFgColor2}
+          gradientType={gradientType}
+          onGradientTypeChange={setGradientType}
           moduleStyle={moduleStyle}
           onModuleStyleChange={setModuleStyle}
+          eyeStyle={eyeStyle}
+          onEyeStyleChange={setEyeStyle}
+          eyeColor={eyeColor}
+          onEyeColorChange={setEyeColor}
           centerEmoji={centerEmoji}
           onCenterEmojiChange={setCenterEmoji}
           centerImage={centerImage}
           onCenterImageChange={setCenterImage}
+          bgImage={bgImage}
+          onBgImageChange={setBgImage}
+          bgImageOpacity={bgImageOpacity}
+          onBgImageOpacityChange={setBgImageOpacity}
           title={title}
           onTitleChange={setTitle}
           subtitle={subtitle}
@@ -144,12 +174,20 @@ export default function Home() {
         <Result
           link={qrValue}
           fgColor={fgColor}
+          fgColor2={fgColor2}
+          gradientType={gradientType}
           moduleStyle={moduleStyle}
+          eyeStyle={eyeStyle}
+          eyeColor={eyeColor}
           centerEmoji={centerEmoji}
           centerImage={centerImage}
+          bgImage={bgImage}
+          bgImageOpacity={bgImageOpacity}
           title={title}
           subtitle={subtitle}
           credits={credits}
+          animation={animation}
+          onAnimationChange={setAnimation}
           onDownload={handleDownload}
           onEdit={() => setStep(3)}
           onNew={handleNew}

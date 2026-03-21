@@ -51,3 +51,62 @@ body {
     box-shadow: 0 0 60px rgba(124, 58, 237, 0.4), 0 0 120px rgba(124, 58, 237, 0.15);
   }
 }
+
+/* ── QR Animations ── */
+
+/* Shimmer — light sweep across the QR */
+.qr-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+.qr-shimmer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.08) 40%,
+    rgba(255, 255, 255, 0.15) 50%,
+    rgba(255, 255, 255, 0.08) 60%,
+    transparent 100%
+  );
+  animation: shimmer 3s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes shimmer {
+  0% { left: -100%; }
+  100% { left: 150%; }
+}
+
+/* Pulse — gentle scale breathing */
+.qr-pulse {
+  animation: qr-pulse-anim 2.5s ease-in-out infinite;
+}
+@keyframes qr-pulse-anim {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.02); }
+}
+
+/* Glow — pulsing violet halo */
+.qr-glow {
+  animation: qr-glow-anim 2s ease-in-out infinite;
+}
+@keyframes qr-glow-anim {
+  0%, 100% {
+    box-shadow:
+      0 25px 60px -12px rgba(0, 0, 0, 0.5),
+      0 0 30px rgba(124, 58, 237, 0.15),
+      inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+  50% {
+    box-shadow:
+      0 25px 60px -12px rgba(0, 0, 0, 0.5),
+      0 0 60px rgba(124, 58, 237, 0.4),
+      0 0 100px rgba(124, 58, 237, 0.15),
+      inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+}

@@ -1,16 +1,36 @@
 "use client";
 
-import { useMemo, useEffect, useState, forwardRef } from "react";
+import { useMemo, useEffect, useState, forwardRef, useId } from "react";
 import QRCodeLib from "qrcode";
+
+export type ModuleStyle =
+  | "square"
+  | "rounded"
+  | "circle"
+  | "wave"
+  | "diamond"
+  | "star"
+  | "cross"
+  | "random";
+
+export type EyeStyle = "square" | "round" | "flower" | "dot" | "diamond";
+
+export type GradientType = "none" | "linear-tb" | "linear-lr" | "linear-diag" | "radial";
 
 export interface QRRendererProps {
   value: string;
   size?: number;
   fgColor?: string;
+  fgColor2?: string;
+  gradientType?: GradientType;
   bgColor?: string;
-  moduleStyle?: "square" | "rounded" | "circle";
+  moduleStyle?: ModuleStyle;
+  eyeStyle?: EyeStyle;
+  eyeColor?: string;
   centerImage?: string | null;
   centerEmoji?: string;
+  bgImage?: string | null;
+  bgImageOpacity?: number;
   level?: "L" | "M" | "Q" | "H";
 }
 
@@ -35,20 +55,47 @@ function getMatrix(value: string, level: string): boolean[][] {
   }
 }
 
+// Finder pattern (eye) positions: top-left, top-right, bottom-left
+// Each eye is 7x7 modules
+function isFinderModule(row: number, col: number, count: number): boolean {
+  // top-left
+  if (row < 7 && col < 7) return true;
+  // top-right
+  if (row < 7 && col >= count - 7) return true;
+  // bottom-left
+  if (row >= count - 7 && col < 7) return true;
+  return false;
+}
+
+// Seeded pseudo-random for deterministic "random" style
+function seededRandom(seed: number): number {
+  const x = Math.sin(seed * 9301 + 49297) * 49297;
+  return x - Math.floor(x);
+}
+
+const RANDOM_STYLES: ModuleStyle[] = ["square", "rounded", "circle", "diamond", "star", "cross"];
+
 const QRRenderer = forwardRef<SVGSVGElement, QRRendererProps>(
   (
     {
       value,
       size = 200,
       fgColor = "#7C3AED",
+      fgColor2 = "#EC4899",
+      gradientType = "none",
       bgColor = "#141414",
       moduleStyle = "square",
+      eyeStyle = "square",
+      eyeColor = "",
       centerImage = null,
       centerEmoji = "",
+      bgImage = null,
+      bgImageOpacity = 0.2,
       level = "H",
     },
     ref
   ) => {
+    const uid = useId().replace(/:/g, "");
     const [emojiDataUrl, setEmojiDataUrl] = useState<string | null>(null);
 
     const matrix = useMemo(
@@ -60,17 +107,10 @@ const QRRenderer = forwardRef<SVGSVGElement, QRRendererProps>(
 
     const hasCenterContent = !!centerImage || !!centerEmoji;
 
-    // ── Center zone: max 20% of total QR surface ──
-    // area_ratio = (zoneModules / moduleCount)²
-    // sqrt(0.20) ≈ 0.447, use 0.36 for safe margin (~13% area)
     const rawZone = Math.floor(moduleCount * 0.36);
-    // Force odd number so the zone is perfectly centered on the grid
     const centerZoneModules = hasCenterContent
-      ? rawZone % 2 === 1
-        ? rawZone
-        : rawZone - 1
+      ? rawZone % 2 === 1 ? rawZone : rawZone - 1
       : 0;
-    // Image/emoji fits inside 80% of the exclusion zone → well under 20% total
     const zonePx = centerZoneModules * cellSize;
     const imgDiameter = zonePx * 0.72;
     const borderWidth = zonePx * 0.06;
@@ -78,16 +118,11 @@ const QRRenderer = forwardRef<SVGSVGElement, QRRendererProps>(
     const cx = size / 2;
     const cy = size / 2;
 
-    // Convert emoji to data URL
     useEffect(() => {
-      if (!centerEmoji) {
-        setEmojiDataUrl(null);
-        return;
-      }
+      if (!centerEmoji) { setEmojiDataUrl(null); return; }
       const canvas = document.createElement("canvas");
       const s = 128;
-      canvas.width = s;
-      canvas.height = s;
+      canvas.width = s; canvas.height = s;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       ctx.clearRect(0, 0, s, s);
@@ -100,64 +135,196 @@ const QRRenderer = forwardRef<SVGSVGElement, QRRendererProps>(
 
     const centerContentSrc = centerImage || emojiDataUrl;
 
-    const renderModule = (row: number, col: number) => {
+    const fillRef = gradientType !== "none" ? `url(#grad-${uid})` : fgColor;
+    const resolvedEyeColor = eyeColor || fgColor;
+
+    // ── Module shape renderers ──
+    const renderModuleShape = (
+      row: number, col: number, style: ModuleStyle, fill: string
+    ) => {
       const x = col * cellSize;
       const y = row * cellSize;
       const gap = cellSize * 0.05;
-      const mSize = cellSize - gap * 2;
+      const m = cellSize - gap * 2;
+      const mcx = x + cellSize / 2;
+      const mcy = y + cellSize / 2;
+      const hr = m / 2; // half-size
 
-      switch (moduleStyle) {
+      switch (style) {
         case "circle":
-          return (
-            <circle
-              key={`${row}-${col}`}
-              cx={x + cellSize / 2}
-              cy={y + cellSize / 2}
-              r={mSize / 2}
-              fill={fgColor}
-            />
-          );
+          return <circle key={`${row}-${col}`} cx={mcx} cy={mcy} r={hr} fill={fill} />;
         case "rounded":
           return (
-            <rect
-              key={`${row}-${col}`}
-              x={x + gap}
-              y={y + gap}
-              width={mSize}
-              height={mSize}
-              rx={mSize * 0.35}
-              ry={mSize * 0.35}
-              fill={fgColor}
-            />
+            <rect key={`${row}-${col}`} x={x + gap} y={y + gap}
+              width={m} height={m} rx={m * 0.35} ry={m * 0.35} fill={fill} />
           );
-        default:
+        case "wave": {
+          const wobble = Math.sin(row * 0.8 + col * 0.6) * cellSize * 0.08;
           return (
-            <rect
-              key={`${row}-${col}`}
-              x={x + gap}
-              y={y + gap}
-              width={mSize}
-              height={mSize}
-              fill={fgColor}
-            />
+            <rect key={`${row}-${col}`}
+              x={x + gap + wobble} y={y + gap}
+              width={m} height={m}
+              rx={m * 0.5} ry={m * 0.3}
+              fill={fill} />
+          );
+        }
+        case "diamond": {
+          const d = `M${mcx},${mcy - hr} L${mcx + hr},${mcy} L${mcx},${mcy + hr} L${mcx - hr},${mcy} Z`;
+          return <path key={`${row}-${col}`} d={d} fill={fill} />;
+        }
+        case "star": {
+          const pts = 5;
+          const outerR = hr;
+          const innerR = hr * 0.45;
+          let d = "";
+          for (let i = 0; i < pts * 2; i++) {
+            const angle = (Math.PI / pts) * i - Math.PI / 2;
+            const r = i % 2 === 0 ? outerR : innerR;
+            const px = mcx + Math.cos(angle) * r;
+            const py = mcy + Math.sin(angle) * r;
+            d += (i === 0 ? "M" : "L") + px + "," + py;
+          }
+          d += "Z";
+          return <path key={`${row}-${col}`} d={d} fill={fill} />;
+        }
+        case "cross": {
+          const arm = m * 0.3;
+          const d = `M${mcx - arm},${mcy - hr} L${mcx + arm},${mcy - hr} L${mcx + arm},${mcy - arm} L${mcx + hr},${mcy - arm} L${mcx + hr},${mcy + arm} L${mcx + arm},${mcy + arm} L${mcx + arm},${mcy + hr} L${mcx - arm},${mcy + hr} L${mcx - arm},${mcy + arm} L${mcx - hr},${mcy + arm} L${mcx - hr},${mcy - arm} L${mcx - arm},${mcy - arm} Z`;
+          return <path key={`${row}-${col}`} d={d} fill={fill} />;
+        }
+        default: // square
+          return (
+            <rect key={`${row}-${col}`} x={x + gap} y={y + gap}
+              width={m} height={m} fill={fill} />
           );
       }
     };
 
-    // Check if a module is inside the circular exclusion zone
+    const renderModule = (row: number, col: number) => {
+      const style = moduleStyle === "random"
+        ? RANDOM_STYLES[Math.floor(seededRandom(row * moduleCount + col) * RANDOM_STYLES.length)]
+        : moduleStyle;
+      return renderModuleShape(row, col, style, fillRef);
+    };
+
+    // ── Eye (finder) renderers ──
+    const renderEye = (startRow: number, startCol: number) => {
+      const x = startCol * cellSize;
+      const y = startRow * cellSize;
+      const outerSize = 7 * cellSize;
+      const innerSize = 3 * cellSize;
+      const innerOffset = 2 * cellSize;
+      const ec = resolvedEyeColor;
+      const gap = cellSize * 0.3;
+
+      switch (eyeStyle) {
+        case "round":
+          return (
+            <g key={`eye-${startRow}-${startCol}`}>
+              <rect x={x} y={y} width={outerSize} height={outerSize}
+                rx={outerSize * 0.35} ry={outerSize * 0.35}
+                fill="none" stroke={ec} strokeWidth={cellSize} />
+              <rect x={x + innerOffset} y={y + innerOffset}
+                width={innerSize} height={innerSize}
+                rx={innerSize * 0.35} ry={innerSize * 0.35} fill={ec} />
+            </g>
+          );
+        case "flower": {
+          const ecx = x + outerSize / 2;
+          const ecy = y + outerSize / 2;
+          const petalR = outerSize * 0.28;
+          const dist = outerSize * 0.22;
+          const offsets = [
+            [0, -dist], [dist, 0], [0, dist], [-dist, 0],
+            [-dist * 0.7, -dist * 0.7], [dist * 0.7, -dist * 0.7],
+            [dist * 0.7, dist * 0.7], [-dist * 0.7, dist * 0.7],
+          ];
+          return (
+            <g key={`eye-${startRow}-${startCol}`}>
+              {offsets.map(([dx, dy], i) => (
+                <circle key={i} cx={ecx + dx} cy={ecy + dy} r={petalR}
+                  fill="none" stroke={ec} strokeWidth={cellSize * 0.5} opacity={0.8} />
+              ))}
+              <circle cx={ecx} cy={ecy} r={innerSize / 2} fill={ec} />
+            </g>
+          );
+        }
+        case "dot":
+          return (
+            <g key={`eye-${startRow}-${startCol}`}>
+              <circle cx={x + outerSize / 2} cy={y + outerSize / 2}
+                r={outerSize / 2 - gap / 2}
+                fill="none" stroke={ec} strokeWidth={cellSize} />
+              <circle cx={x + outerSize / 2} cy={y + outerSize / 2}
+                r={innerSize / 2} fill={ec} />
+            </g>
+          );
+        case "diamond": {
+          const ecx = x + outerSize / 2;
+          const ecy = y + outerSize / 2;
+          const oh = outerSize / 2 - gap / 2;
+          const ih = innerSize / 2;
+          return (
+            <g key={`eye-${startRow}-${startCol}`}>
+              <path d={`M${ecx},${ecy - oh} L${ecx + oh},${ecy} L${ecx},${ecy + oh} L${ecx - oh},${ecy} Z`}
+                fill="none" stroke={ec} strokeWidth={cellSize} />
+              <path d={`M${ecx},${ecy - ih} L${ecx + ih},${ecy} L${ecx},${ecy + ih} L${ecx - ih},${ecy} Z`}
+                fill={ec} />
+            </g>
+          );
+        }
+        default: // square
+          return (
+            <g key={`eye-${startRow}-${startCol}`}>
+              <rect x={x + gap / 2} y={y + gap / 2}
+                width={outerSize - gap} height={outerSize - gap}
+                fill="none" stroke={ec} strokeWidth={cellSize}
+                rx={cellSize * 0.2} />
+              <rect x={x + innerOffset} y={y + innerOffset}
+                width={innerSize} height={innerSize} fill={ec}
+                rx={cellSize * 0.2} />
+            </g>
+          );
+      }
+    };
+
     const isInCenterCircle = (row: number, col: number): boolean => {
       if (!hasCenterContent) return false;
       const moduleCenterX = (col + 0.5) * cellSize;
       const moduleCenterY = (row + 0.5) * cellSize;
       const dx = moduleCenterX - cx;
       const dy = moduleCenterY - cy;
-      // Exclude modules whose center falls inside the outer ring
       return Math.sqrt(dx * dx + dy * dy) <= outerRadius + cellSize * 0.3;
     };
 
     if (moduleCount === 0) return null;
 
-    const clipId = `clip-center-${size}`;
+    const clipId = `clip-${uid}`;
+    const gradId = `grad-${uid}`;
+
+    // Gradient definition
+    const renderGradient = () => {
+      if (gradientType === "none") return null;
+      if (gradientType === "radial") {
+        return (
+          <radialGradient id={gradId} cx="50%" cy="50%" r="70%">
+            <stop offset="0%" stopColor={fgColor} />
+            <stop offset="100%" stopColor={fgColor2} />
+          </radialGradient>
+        );
+      }
+      const coords = {
+        "linear-tb": { x1: "0%", y1: "0%", x2: "0%", y2: "100%" },
+        "linear-lr": { x1: "0%", y1: "0%", x2: "100%", y2: "0%" },
+        "linear-diag": { x1: "0%", y1: "0%", x2: "100%", y2: "100%" },
+      }[gradientType]!;
+      return (
+        <linearGradient id={gradId} {...coords}>
+          <stop offset="0%" stopColor={fgColor} />
+          <stop offset="100%" stopColor={fgColor2} />
+        </linearGradient>
+      );
+    };
 
     return (
       <svg
@@ -171,39 +338,42 @@ const QRRenderer = forwardRef<SVGSVGElement, QRRendererProps>(
           <clipPath id={clipId}>
             <circle cx={cx} cy={cy} r={imgDiameter / 2} />
           </clipPath>
+          {renderGradient()}
         </defs>
 
         {/* Background */}
         <rect x="0" y="0" width={size} height={size} fill={bgColor} />
 
-        {/* QR modules */}
+        {/* Background image */}
+        {bgImage && (
+          <image
+            href={bgImage}
+            x="0" y="0" width={size} height={size}
+            preserveAspectRatio="xMidYMid slice"
+            opacity={bgImageOpacity}
+          />
+        )}
+
+        {/* QR modules (excluding finder patterns) */}
         {matrix.map((row, rowIdx) =>
           row.map((cell, colIdx) => {
             if (!cell) return null;
-            // Use circular exclusion for cleaner result
             if (isInCenterCircle(rowIdx, colIdx)) return null;
+            if (isFinderModule(rowIdx, colIdx, moduleCount)) return null;
             return renderModule(rowIdx, colIdx);
           })
         )}
 
+        {/* Finder pattern eyes */}
+        {renderEye(0, 0)}
+        {renderEye(0, moduleCount - 7)}
+        {renderEye(moduleCount - 7, 0)}
+
         {/* Center: white border ring + clipped image */}
         {hasCenterContent && centerContentSrc && (
           <>
-            {/* White circular border */}
-            <circle
-              cx={cx}
-              cy={cy}
-              r={outerRadius}
-              fill="#FFFFFF"
-            />
-            {/* Background behind image (for transparent images/emojis) */}
-            <circle
-              cx={cx}
-              cy={cy}
-              r={imgDiameter / 2}
-              fill={bgColor}
-            />
-            {/* Clipped circular image */}
+            <circle cx={cx} cy={cy} r={outerRadius} fill="#FFFFFF" />
+            <circle cx={cx} cy={cy} r={imgDiameter / 2} fill={bgColor} />
             <image
               href={centerContentSrc}
               x={cx - imgDiameter / 2}
