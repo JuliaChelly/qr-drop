@@ -37,7 +37,11 @@ export interface QRRendererProps {
 
 function getMatrix(value: string, level: string): boolean[][] {
   try {
-    const arr = QRCodeLib.create(value, {
+    // Force UTF-8 byte encoding for non-ASCII content (vCard, WiFi, etc.)
+    const encoder = new TextEncoder();
+    const utf8Bytes = encoder.encode(value);
+    const segments = [{ data: utf8Bytes, mode: "byte" as const }];
+    const arr = QRCodeLib.create(segments, {
       errorCorrectionLevel: level as "H",
     });
     const mSize = arr.modules.size;

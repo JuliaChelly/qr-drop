@@ -1,0 +1,24 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // QR codes: users can only read/write their own
+    match /qrcodes/{docId} {
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+      allow read, update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      // Public read for experience pages (vcard, links, app)
+      allow read: if resource.data.vcardShortId != null
+                  || resource.data.appShortId != null
+                  || resource.data.content.linksSlug != null;
+    }
+
+    // Redirects: users can only create their own, anyone can read (for scanning)
+    match /redirects/{docId} {
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+      allow read: if true;
+      allow update: if true; // scan counter increment
+      allow delete: if request.auth != null && resource.data.userId == request.auth.uid;
+    }
+  }
+}

@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useCallback, useState } from "react";
-import { Download, Pencil, Plus, Copy, Share2, Printer, Zap, Code, Check } from "lucide-react";
+import { useRef, useCallback, useState, useEffect } from "react";
+import { Download, Pencil, Plus, Copy, Share2, Printer, Zap, Code, Check, FileImage } from "lucide-react";
 import QRRenderer from "@/components/QRRenderer";
 import type { ModuleStyle, EyeStyle, GradientType } from "@/components/QRRenderer";
 import type { QRMode } from "@/lib/types";
@@ -42,6 +42,17 @@ const animations = [
   { id: "glow" as const, label: "Glow" },
 ];
 
+function isIOS(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent);
+}
+
+function getSvgDataUrl(svg: SVGSVGElement): string {
+  const data = new XMLSerializer().serializeToString(svg);
+  // Force UTF-8 encoding
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(data);
+}
+
 export default function Result({
   qrValue,
   qrMode,
@@ -58,14 +69,55 @@ export default function Result({
   const svgRef = useRef<SVGSVGElement>(null);
   const [downloading, setDownloading] = useState(false);
   const [toast, setToast] = useState("");
+  const [iosMode, setIosMode] = useState(false);
+  const [pngDataUrl, setPngDataUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    setIosMode(isIOS());
+  }, []);
 
   const showToast = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(""), 2000);
+    setTimeout(() => setToast(""), 2500);
   };
+
+  // Generate PNG data URL for iOS long-press saving
+  const generatePngDataUrl = useCallback(() => {
+    if (!svgRef.current) return;
+    const canvas = document.createElement("canvas");
+    const exportSize = 1024;
+    canvas.width = exportSize;
+    canvas.height = exportSize;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const svgData = new XMLSerializer().serializeToString(svgRef.current);
+    const img = new Image();
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0, exportSize, exportSize);
+      setPngDataUrl(canvas.toDataURL("image/png"));
+    };
+    // UTF-8 safe encoding
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgData);
+  }, []);
+
+  // Generate PNG on mount for iOS
+  useEffect(() => {
+    if (iosMode && svgRef.current) {
+      const timer = setTimeout(generatePngDataUrl, 500);
+      return () => clearTimeout(timer);
+    }
+  }, [iosMode, generatePngDataUrl, qrValue, design]);
 
   const handleDownloadPNG = useCallback(() => {
     if (!svgRef.current || downloading) return;
+
+    // iOS: show long-press instruction
+    if (iosMode) {
+      generatePngDataUrl();
+      showToast("Appuyez longtemps sur l'image ci-dessous pour enregistrer");
+      return;
+    }
+
     setDownloading(true);
     const canvas = document.createElement("canvas");
     const exportSize = 1024;
@@ -73,7 +125,7 @@ export default function Result({
     canvas.height = exportSize;
     const ctx = canvas.getContext("2d");
     if (!ctx) { setDownloading(false); return; }
-    const data = new XMLSerializer().serializeToString(svgRef.current);
+    const svgData = new XMLSerializer().serializeToString(svgRef.current);
     const img = new Image();
     img.onload = () => {
       ctx.drawImage(img, 0, 0, exportSize, exportSize);
@@ -85,8 +137,18 @@ export default function Result({
       setDownloading(false);
     };
     img.onerror = () => setDownloading(false);
-    img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(data)));
-  }, [onDownload, downloading]);
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgData);
+  }, [onDownload, downloading, iosMode, generatePngDataUrl]);
+
+  const handleDownloadSVG = useCallback(() => {
+    if (!svgRef.current) return;
+    const url = getSvgDataUrl(svgRef.current);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "qr-drop.svg";
+    a.click();
+    showToast("SVG telecharge !");
+  }, []);
 
   const shareUrl = dynamicUrl || qrValue;
 
@@ -107,7 +169,6 @@ export default function Result({
         // User cancelled
       }
     } else {
-      // Desktop fallback: copy to clipboard
       await handleCopy();
     }
   };
@@ -133,9 +194,25 @@ export default function Result({
     animation === "pulse" ? "qr-pulse" :
     animation === "glow" ? "qr-glow" : "";
 
+  const qrProps = {
+    value: qrValue || "https://dropmyqr.com",
+    fgColor: design.fgColor,
+    fgColor2: design.fgColor2,
+    gradientType: design.gradientType,
+    bgColor: "#141414" as const,
+    moduleStyle: design.moduleStyle as ModuleStyle,
+    eyeStyle: design.eyeStyle,
+    eyeColor: design.eyeColor,
+    centerImage: design.centerImage,
+    centerEmoji: design.centerEmoji,
+    bgImage: design.bgImage,
+    bgImageOpacity: design.bgImageOpacity,
+    level: ecl,
+  };
+
   return (
     <div className="max-w-lg mx-auto px-4 py-10 relative">
-      {/* Toast notification */}
+      {/* Toast */}
       {toast && (
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 backdrop-blur-md animate-fade-in">
           <Check className="w-4 h-4 text-emerald-400" />
@@ -174,44 +251,11 @@ export default function Result({
           <div className="absolute top-0 left-0 right-0 h-1/3 pointer-events-none"
             style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%)", borderRadius: "1.5rem 1.5rem 0 0" }} />
           <div className="relative">
-            {/* Responsive: 280 on mobile, 320 on sm+ */}
             <div className="block sm:hidden">
-              <QRRenderer
-                ref={svgRef}
-                value={qrValue || "https://dropmyqr.com"}
-                size={280}
-                fgColor={design.fgColor}
-                fgColor2={design.fgColor2}
-                gradientType={design.gradientType}
-                bgColor="#141414"
-                moduleStyle={design.moduleStyle as ModuleStyle}
-                eyeStyle={design.eyeStyle}
-                eyeColor={design.eyeColor}
-                centerImage={design.centerImage}
-                centerEmoji={design.centerEmoji}
-                bgImage={design.bgImage}
-                bgImageOpacity={design.bgImageOpacity}
-                level={ecl}
-              />
+              <QRRenderer ref={svgRef} size={280} {...qrProps} />
             </div>
             <div className="hidden sm:block">
-              <QRRenderer
-                ref={svgRef}
-                value={qrValue || "https://dropmyqr.com"}
-                size={320}
-                fgColor={design.fgColor}
-                fgColor2={design.fgColor2}
-                gradientType={design.gradientType}
-                bgColor="#141414"
-                moduleStyle={design.moduleStyle as ModuleStyle}
-                eyeStyle={design.eyeStyle}
-                eyeColor={design.eyeColor}
-                centerImage={design.centerImage}
-                centerEmoji={design.centerEmoji}
-                bgImage={design.bgImage}
-                bgImageOpacity={design.bgImageOpacity}
-                level={ecl}
-              />
+              <QRRenderer ref={svgRef} size={320} {...qrProps} />
             </div>
           </div>
           {(design.title || design.subtitle) && (
@@ -224,6 +268,18 @@ export default function Result({
             style={{ background: "linear-gradient(90deg, transparent, rgba(124,58,237,0.3), transparent)" }} />
         </div>
       </div>
+
+      {/* iOS long-press save image */}
+      {iosMode && pngDataUrl && (
+        <div className="mb-4 p-4 rounded-2xl bg-[#141414] border border-[#7C3AED]/20 text-center">
+          <p className="text-xs text-[#A78BFA] mb-3">Appuyez longtemps sur l&apos;image puis &quot;Enregistrer l&apos;image&quot;</p>
+          <img
+            src={pngDataUrl}
+            alt="QR Code"
+            className="w-48 h-48 mx-auto rounded-xl"
+          />
+        </div>
+      )}
 
       {/* Animation selector */}
       <div className="mb-6">
@@ -241,12 +297,19 @@ export default function Result({
         </div>
       </div>
 
-      {/* Download */}
-      <button onClick={handleDownloadPNG} disabled={downloading}
-        className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-semibold transition-all shadow-[0_0_20px_rgba(124,58,237,0.4)] mb-3 disabled:opacity-50">
-        <Download className="w-5 h-5" />
-        {downloading ? "Export..." : "Telecharger PNG HD (1024px)"}
-      </button>
+      {/* Download buttons */}
+      <div className="flex gap-2 mb-3">
+        <button onClick={handleDownloadPNG} disabled={downloading}
+          className="flex-1 flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-semibold transition-all shadow-[0_0_20px_rgba(124,58,237,0.4)] disabled:opacity-50">
+          <Download className="w-5 h-5" />
+          {downloading ? "Export..." : "PNG HD"}
+        </button>
+        <button onClick={handleDownloadSVG}
+          className="flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-[#141414] border border-white/10 text-gray-300 hover:text-white hover:border-white/20 transition-all">
+          <FileImage className="w-4 h-4" />
+          SVG
+        </button>
+      </div>
 
       {/* Action grid */}
       <div className="grid grid-cols-4 gap-2 mb-3">
