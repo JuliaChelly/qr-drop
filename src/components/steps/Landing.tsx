@@ -26,9 +26,24 @@ export default function Landing({ onStart, onDashboard }: LandingProps) {
     }
   };
 
+  // DEBUG: show env var status on screen
+  const envStatus = typeof window !== "undefined" ? {
+    apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY ? "OK (" + process.env.NEXT_PUBLIC_FIREBASE_API_KEY.substring(0, 10) + "...)" : "MISSING",
+    projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "MISSING",
+  } : null;
+
   return (
     <div className="flex flex-col items-center justify-center min-h-[calc(100vh-56px)] px-4 py-12">
-      {/* Auth error banner — visible on screen for debugging */}
+      {/* DEBUG: env var status */}
+      {envStatus && (
+        <div className="w-full max-w-md mb-4 p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-left">
+          <p className="text-[10px] font-mono text-blue-300">
+            ENV: apiKey={envStatus.apiKey} | projectId={envStatus.projectId}
+          </p>
+        </div>
+      )}
+
+      {/* Auth error banner */}
       {authError && (
         <div className="w-full max-w-md mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-left">
           <div className="flex items-start justify-between gap-2">
